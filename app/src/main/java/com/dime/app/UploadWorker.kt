@@ -24,6 +24,7 @@ class UploadWorker(appContext: Context, workerParams: WorkerParameters) :
     override suspend fun doWork(): Result {
         val outputDirStr = inputData.getString("OUTPUT_DIR") ?: return Result.failure()
         val token = inputData.getString("TOKEN") ?: return Result.failure()
+        val customName = inputData.getString("CUSTOM_NAME") ?: "Video_Mobile_${System.currentTimeMillis()}.mp4"
 
         val outputDir = File(outputDirStr)
         if (!outputDir.exists() || !outputDir.isDirectory) return Result.failure()
@@ -36,19 +37,16 @@ class UploadWorker(appContext: Context, workerParams: WorkerParameters) :
         val uploadId = "up-${UUID.randomUUID().toString().replace("-", "").take(28)}"
         val totalChunks = tsFiles.size
 
-        // Extraer un nombre predeterminado para el manifiesto basado en la carpeta temporal o usar uno genérico de video
-        val videoName = "Video_Mobile_${System.currentTimeMillis()}.mp4"
-
         try {
             for ((index, file) in tsFiles.withIndex()) {
-                val success = uploadTsChunk(uploadId, token, index, totalChunks, file)
+                val success = uploadTsChunk(uploadId, token, index, totalChunks, file, customName)
                 if (!success) {
                     outputDir.deleteRecursively()
                     return Result.retry()
                 }
             }
 
-            val finalizeSuccess = finalizeUpload(uploadId, token, videoName)
+            val finalizeSuccess = finalizeUpload(uploadId, token, customName)
             outputDir.deleteRecursively()
             
             return if (finalizeSuccess) Result.success() else Result.retry()
@@ -60,11 +58,11 @@ class UploadWorker(appContext: Context, workerParams: WorkerParameters) :
         }
     }
 
-    private fun uploadTsChunk(uploadId: String, token: String, chunkIndex: Int, totalChunks: Int, file: File): Boolean {
+    private fun uploadTsChunk(uploadId: String, token: String, chunkIndex: Int, totalChunks: Int, file: File, videoName: String): Boolean {
         val requestBody = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
             .addFormDataPart("upload_id", uploadId)
-            .addFormDataPart("filename", file.name)
+            .addFormDataPart("filename", videoName)
             .addFormDataPart("chunk_index", chunkIndex.toString())
             .addFormDataPart("total_chunks", totalChunks.toString())
             .addFormDataPart("chunk", file.name, file.asRequestBody("video/mp2t".toMediaTypeOrNull()))
@@ -80,8 +78,9 @@ class UploadWorker(appContext: Context, workerParams: WorkerParameters) :
     }
 
     private fun finalizeUpload(uploadId: String, token: String, videoName: String): Boolean {
-        // Estructura idéntica al manifiesto JSON que envía la PC
         val manifestJson = "[{\"filename\":\"$videoName\"}]"
+        
+        val assignmentsJson = "{\"assignments\":[],\"container_portadas\":{},\"descriptions\":{}}"
 
         val formBody = FormBody.Builder()
             .add("upload_id", uploadId)
@@ -90,6 +89,7 @@ class UploadWorker(appContext: Context, workerParams: WorkerParameters) :
             .add("generate_quick", "1")
             .add("manifest", manifestJson)
             .add("parts_kind", "ts")
+            .add("assignments", assignmentsJson)
             .build()
 
         val request = Request.Builder()
