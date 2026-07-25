@@ -36,6 +36,9 @@ class UploadWorker(appContext: Context, workerParams: WorkerParameters) :
         val uploadId = "up-${UUID.randomUUID().toString().replace("-", "").take(28)}"
         val totalChunks = tsFiles.size
 
+        // Extraer un nombre predeterminado para el manifiesto basado en la carpeta temporal o usar uno genérico de video
+        val videoName = "Video_Mobile_${System.currentTimeMillis()}.mp4"
+
         try {
             for ((index, file) in tsFiles.withIndex()) {
                 val success = uploadTsChunk(uploadId, token, index, totalChunks, file)
@@ -45,7 +48,7 @@ class UploadWorker(appContext: Context, workerParams: WorkerParameters) :
                 }
             }
 
-            val finalizeSuccess = finalizeUpload(uploadId, token)
+            val finalizeSuccess = finalizeUpload(uploadId, token, videoName)
             outputDir.deleteRecursively()
             
             return if (finalizeSuccess) Result.success() else Result.retry()
@@ -76,10 +79,16 @@ class UploadWorker(appContext: Context, workerParams: WorkerParameters) :
         return client.newCall(request).execute().use { it.isSuccessful }
     }
 
-    private fun finalizeUpload(uploadId: String, token: String): Boolean {
+    private fun finalizeUpload(uploadId: String, token: String, videoName: String): Boolean {
+        // Estructura idéntica al manifiesto JSON que envía la PC
+        val manifestJson = "[{\"filename\":\"$videoName\"}]"
+
         val formBody = FormBody.Builder()
             .add("upload_id", uploadId)
-            .add("carpeta", "Uploads_Mobile")
+            .add("carpeta", "")
+            .add("portada_mode", "container")
+            .add("generate_quick", "1")
+            .add("manifest", manifestJson)
             .add("parts_kind", "ts")
             .build()
 
