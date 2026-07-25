@@ -31,5 +31,5 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.8.2")
     implementation("androidx.work:work-runtime-ktx:2.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.arthenica:ffmpeg-kit-min-gpl:6.0-2.LTS")
+    implementation("com.antonkarpenko:ffmpeg-kit-min-gpl:2.2.2")
 }
